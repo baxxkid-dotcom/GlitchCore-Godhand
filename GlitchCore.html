@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GlitchCore — Hand of Creation</title>
+<style>
+body{
+    margin:0;
+    background:radial-gradient(circle,#050b16,#000);
+    overflow:hidden;
+    font-family:'Orbitron','Courier New',monospace;
+}
+#input_video{
+    position:absolute;
+    width:100vw;height:100vh;
+    object-fit:cover;
+    transform:scaleX(-1);
+    filter:brightness(.8) contrast(1.2);
+    z-index:1;
+}
+#three_canvas,#biometric_canvas{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+}
+#three_canvas{z-index:5}
+#biometric_canvas{z-index:10;transform:scaleX(-1)}
+
+#ui{
+    position:absolute;
+    top:20px;left:20px;
+    width:280px;
+    padding:18px;
+    z-index:100;
+    color:#7df9ff;
+    background:linear-gradient(135deg,rgba(0,255,255,.15),rgba(0,20,40,.9));
+    border-radius:14px;
+    border:1px solid rgba(0,255,255,.4);
+    backdrop-filter:blur(14px);
+    box-shadow:0 0 30px rgba(0,255,255,.4);
+}
+#ui::before{
+    content:"";
+    position:absolute;
+    inset:0;
+    border-radius:14px;
+    background:linear-gradient(120deg,transparent,rgba(0,255,255,.4),transparent);
+    animation:scan 4s linear infinite;
+}
+@keyframes scan{
+    from{transform:translateX(-100%)}
+    to{transform:translateX(100%)}
+}
+.title{font-size:14px;letter-spacing:2px;opacity:.9}
+.subtitle{font-size:10px;opacity:.6;margin-bottom:6px}
+.state{font-size:15px;margin:6px 0;text-shadow:0 0 10px currentColor}
+.stat{display:flex;justify-content:space-between;font-size:12px}
+.divider{height:1px;background:linear-gradient(to right,transparent,#0ff,transparent);margin:10px 0}
+.hint{font-size:10px;line-height:1.5;opacity:.85}
+.stat-val{color:#fff;font-weight:bold;text-shadow:0 0 8px #0ff}
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+    <div class="title">GLITCHCORE</div>
+    <div class="subtitle">REALITY ENGINE ONLINE</div>
+    <div class="state">STATE: <span id="mode" class="stat-val">REALITY BOOTING</span></div>
+
+    <div class="stat">
+        <span>VOXELS</span>
+        <span id="count" class="stat-val">0</span>
+    </div>
+
+    <div class="stat">
+        <span>DIVINE ENERGY</span>
+        <span id="energy" class="stat-val">100</span>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="hint" style="color:#ff6666">
+        ✊✊ Collapse Universe<br>
+        ✋✋ Rotate Reality
+    </div>
+    <div class="hint" style="color:#ff66ff">
+        👍↓ Smite World<br>
+        👍↑ Rewind Time
+    </div>
+    <div class="hint" style="color:#66ff99">
+        ✌ Left → Shift Energy<br>
+        ✌ Right → Chaos Mode
+    </div>
+</div>
+
+<video id="input_video" autoplay playsinline></video>
+<canvas id="three_canvas"></canvas>
+<canvas id="biometric_canvas"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+const video=document.getElementById("input_video");
+const bio=document.getElementById("biometric_canvas");
+const modeEl=document.getElementById("mode");
+const countEl=document.getElementById("count");
+const energyEl=document.getElementById("energy");
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.1,1000);
+camera.position.z=20;
+
+const renderer=new THREE.WebGLRenderer({canvas:three_canvas,alpha:true,antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+
+scene.add(new THREE.AmbientLight(0xffffff,.6));
+const sun=new THREE.DirectionalLight(0xffffff,1);
+sun.position.set(5,5,5);
+scene.add(sun);
+
+const voxelGroup=new THREE.Group();
+scene.add(voxelGroup);
+
+const grid=1.2;
+const voxels=new Map();
+let divineEnergy=100;
+const MAX_ENERGY=100;
+
+const palette=[0x00f0ff,0xff0055,0x00ff99,0xffff00,0xff00ff];
+let colorIndex=0;
+
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function makeVoxel(x,y,z){
+    const g=new THREE.BoxGeometry(grid,grid,grid);
+    const m=new THREE.MeshPhongMaterial({
+        color:0x001122,
+        emissive:palette[colorIndex],
+        emissiveIntensity:.6
+    });
+    const v=new THREE.Mesh(g,m);
+    v.position.set(x,y,z);
+    v.origin=v.position.clone();
+    v.velocity=new THREE.Vector3();
+    voxelGroup.add(v);
+    voxels.set(`${x},${y},${z}`,v);
+    countEl.textContent=voxels.size;
+}
+
+const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+hands.setOptions({maxNumHands:2,minDetectionConfidence:.8,minTrackingConfidence:.8});
+hands.onResults(onResults);
+
+new Camera(video,{
+    onFrame:async()=>{
+        bio.width=video.videoWidth;
+        bio.height=video.videoHeight;
+        await hands.send({image:video});
+    },width:1280,height:720
+}).start();
+
+function onResults(r){
+    if(!r.multiHandLandmarks)return;
+    r.multiHandLandmarks.forEach(h=>{
+        const i=h[8],t=h[4];
+        if(dist(i,t)<.05 && divineEnergy>0){
+            const wx=(.5-i.x)*25;
+            const wy=(.5-i.y)*18;
+            const gx=Math.round(wx/grid)*grid;
+            const gy=Math.round(wy/grid)*grid;
+            const key=`${gx},${gy},0`;
+            if(!voxels.has(key)){
+                makeVoxel(gx,gy,0);
+                divineEnergy-=.6;
+                modeEl.textContent="CREATING MATTER";
+            }
+        }
+    });
+}
+
+function animate(){
+    requestAnimationFrame(animate);
+    divineEnergy=Math.min(MAX_ENERGY,divineEnergy+.05);
+    energyEl.textContent=Math.floor(divineEnergy);
+    renderer.render(scene,camera);
+}
+animate();
+</script>
+
+</body>
+</html>
